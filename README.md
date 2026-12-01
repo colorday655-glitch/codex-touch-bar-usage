@@ -9,7 +9,7 @@ It shows the available earned reset credits and quota windows, and only appears 
 - MacBook Pro with a physical Touch Bar.
 - macOS 13 or newer.
 - Codex installed and signed in. The bridge will auto-detect the executable from `CODEX_EXECUTABLE`, `PATH`, `ChatGPT.app`, or `Codex.app`.
-- Antigravity installed and signed in if you want Gemini usage. The bridge reads the existing `gemini` / `antigravity` macOS Keychain credential without writing or refreshing it.
+- Antigravity running and signed in if you want Gemini usage. The bridge uses its authenticated local quota service; Antigravity handles OAuth renewal.
 - BetterTouchTool installed at `/Applications/BetterTouchTool.app`.
 - Swift 6.1 or newer if you want to build from source.
 
@@ -92,7 +92,7 @@ If Codex or Antigravity is signed in, the command should print one line. If the 
 
 - `请先在 GPT 登录` or `Sign in to GPT first`: open the GPT/Codex app and sign in.
 - `GPT 用量暂不可用` or `GPT usage unavailable`: confirm Codex is installed or set `CODEX_EXECUTABLE` to the actual `codex` binary, then retry the forced command.
-- `Gemini 用量暂不可用` or `Gemini usage unavailable`: confirm Antigravity is signed in and that the `gemini` / `antigravity` Keychain item is available; after an Antigravity upgrade, sign in again if its OAuth token was rotated.
+- `Gemini 用量暂不可用` or `Gemini usage unavailable`: confirm Antigravity is running and signed in. The bridge discovers its local daemon on every refresh. Restart Antigravity if its local service is unavailable after an upgrade. It never substitutes Claude/GPT quotas for missing Gemini quotas.
 - A trailing `·`: the live request failed and a cache no older than five minutes is being shown.
 - If the number still looks behind by a few seconds, wait for the next 15-second refresh cycle.
 - Nothing is printed: this is expected when Codex is not active.
@@ -109,4 +109,4 @@ This removes the installed bridge and the cache under `~/Library/Application Sup
 
 ## Privacy
 
-The only persisted data is stored in `~/Library/Caches/CodexTouchBar/usage.json` and `gemini-usage.json`: percentages, window durations, reset timestamps, and the last successful update time. The Antigravity access token is read in memory from Keychain and never stored, refreshed, or logged. No account identifiers, prompts, or conversation content are stored.
+Usage caches contain only percentages, window durations, reset timestamps, and the last successful update time. Gemini requests go to Antigravity's loopback service using its daemon connection file in `~/.gemini/antigravity/daemon/`. The local CSRF credential stays in memory and is never logged or copied to the cache. The bridge no longer reads Google OAuth credentials from Keychain. No account identifiers, prompts, or conversation content are stored. The local service is an internal Antigravity interface and may require compatibility updates in future versions.

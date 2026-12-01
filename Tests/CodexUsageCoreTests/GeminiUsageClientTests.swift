@@ -4,6 +4,35 @@ import Testing
 
 @Suite("Gemini quota client")
 struct GeminiUsageClientTests {
+    @Test("never substitutes third-party quota for Gemini")
+    func rejectsOtherModels() throws {
+        let summary = try #require(JSONSerialization.jsonObject(with: Data(
+            #"{"groups":[{"displayName":"Claude and GPT models","buckets":[{"window":"5h","remainingFraction":1}]}]}"#.utf8
+        )) as? [String: Any])
+        #expect(throws: GeminiUsageError.invalidResponse) {
+            try GeminiUsageClient().decodeSnapshot(from: summary)
+        }
+    }
+
+    @Test("reads quota through the live local session")
+    func localSession() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let connection: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier,
+                                          "httpPort": 12345, "csrfToken": "test-only"]
+        try JSONSerialization.data(withJSONObject: connection).write(to: directory.appendingPathComponent("hub_test.json"))
+        let client = AntigravityLocalClient(directory: directory, transport: { request in
+            #expect(request.url?.host == "127.0.0.1")
+            #expect(request.timeoutInterval == 5)
+            #expect(request.value(forHTTPHeaderField: "x-codeium-csrf-token") == "test-only")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+            return Self.response("{\"response\":\(Self.summaryJSON)}")
+        })
+        let snapshot = try await client.fetchRateLimits()
+        #expect(snapshot.primary?.usedPercent == 62.5)
+    }
+
     @Test("maps Gemini five-hour and weekly buckets")
     func mapsGeminiBuckets() async throws {
         let calls = CallRecorder()
@@ -32,10 +61,10 @@ struct GeminiUsageClientTests {
     func acceptsRenamedQuotaGroup() async throws {
         let quotaResponse: [String: Any] = [
             "groups": [[
-                "displayName": "Claude and GPT models",
+                "displayName": "Renamed group",
                 "buckets": [
-                    ["window": "5h", "remainingFraction": 0.75],
-                    ["window": "weekly", "remainingFraction": 0.5],
+                    ["bucketId": "gemini-5h", "window": "5h", "remainingFraction": 0.75],
+                    ["bucketId": "gemini-weekly", "window": "weekly", "remainingFraction": 0.5],
                 ],
             ]],
         ]

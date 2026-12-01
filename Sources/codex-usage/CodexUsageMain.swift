@@ -36,7 +36,7 @@ struct CodexUsageMain {
             let cache = UsageCache(fileURL: UsageCache.defaultFileURL(product: .gemini))
             let localization = CodexLocalization()
             output = await WidgetPolicy().output(
-                client: GeminiUsageClient(),
+                client: AntigravityLocalClient(),
                 cache: cache,
                 showResetCredits: false,
                 unauthenticatedMessage: localization.geminiUnauthenticatedMessage,
