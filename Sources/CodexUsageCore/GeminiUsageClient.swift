@@ -89,8 +89,16 @@ public struct GeminiUsageClient: RateLimitFetching, Sendable {
         guard let groups = object["groups"] as? [[String: Any]] else {
             throw GeminiUsageError.invalidResponse
         }
-        let group = groups.first { group in
+        // Antigravity has renamed this group over time (for example, to
+        // "Claude and GPT models"). The quota window shape is the stable
+        // contract, so prefer the named group but fall back to its buckets.
+        let namedGroup = groups.first { group in
             (group["displayName"] as? String)?.lowercased().contains("gemini") == true
+        }
+        let group = namedGroup ?? groups.first { group in
+            guard let buckets = group["buckets"] as? [[String: Any]] else { return false }
+            let windows = Set(buckets.compactMap { $0["window"] as? String })
+            return windows.contains("5h") || windows.contains("weekly")
         }
         guard let buckets = group?["buckets"] as? [[String: Any]] else {
             throw GeminiUsageError.invalidResponse

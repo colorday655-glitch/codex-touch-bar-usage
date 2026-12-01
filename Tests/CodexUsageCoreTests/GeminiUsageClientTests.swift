@@ -28,6 +28,35 @@ struct GeminiUsageClientTests {
         #expect(await calls.values.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer test-token" })
     }
 
+    @Test("accepts Antigravity groups renamed away from Gemini")
+    func acceptsRenamedQuotaGroup() async throws {
+        let quotaResponse: [String: Any] = [
+            "groups": [[
+                "displayName": "Claude and GPT models",
+                "buckets": [
+                    ["window": "5h", "remainingFraction": 0.75],
+                    ["window": "weekly", "remainingFraction": 0.5],
+                ],
+            ]],
+        ]
+        let quotaData = try JSONSerialization.data(withJSONObject: quotaResponse)
+        let client = GeminiUsageClient(
+            credentialStore: StubGeminiCredentialStore(token: "test-token"),
+            transport: { request in
+                let data = request.url?.absoluteString.contains("loadCodeAssist") == true
+                    ? try JSONSerialization.data(withJSONObject: ["cloudaicompanionProject": "project"])
+                    : quotaData
+                return (data, HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+                )!)
+            }
+        )
+
+        let snapshot = try await client.fetchRateLimits()
+        #expect(snapshot.primary?.usedPercent == 25)
+        #expect(snapshot.secondary?.usedPercent == 50)
+    }
+
     @Test("fails when quota endpoint returns an HTTP error")
     func failsOnHTTPError() async {
         let client = GeminiUsageClient(
